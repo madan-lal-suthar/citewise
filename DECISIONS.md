@@ -52,3 +52,13 @@ A short entry for every meaningful technical decision: what, alternatives consid
 ## D10 — Content-based file type validation
 - **What:** `file-type` magic-number sniffing for PDF/DOCX; TXT/MD accepted only with a matching extension *and* valid UTF-8 with no NUL bytes. Files are held in memory (≤ 25 MB), sniffed and hashed before being written to disk under a random UUID.
 - **Why:** Extension and Content-Type are client-controlled. Hashing first lets identical re-uploads be rejected before anything is stored.
+
+## D11 — Version swap in one locked transaction; newest version always wins
+- **What:** `finalizeVersion` locks the document row, inserts the new chunks, points `current_version_id` at the new version, deletes the previous version's chunks and nulls its `storage_key` (file removal is queued). If a *newer* version already became current while this one was processing, this one is marked superseded and its chunks are never inserted.
+- **Alternatives:** delete old chunks first, then embed the new ones (gap with no answers); keep all versions' chunks and filter at query time.
+- **Why:** There is never a moment with zero or two searchable versions, a failed new version leaves the old one serving, and out-of-order processing can't roll a document back. Old version rows stay (filename, date, hash) for the history view.
+
+## D12 — Hard delete via FK cascades; files after commit with a retry job
+- **What:** one transaction collects storage keys, rewrites citations of the document in past messages to `{snippet: null, deleted: true}`, deletes the document (cascading to versions, chunks, embeddings and queued jobs) and enqueues a `delete_files` job. Files are unlinked right after commit; the job retries anything that failed (unlinking a missing file is a success). Account deletion does the same for the user row and requires the password again.
+- **Alternatives:** soft delete with a `deleted_at` flag; deleting files inside the transaction.
+- **Why:** "Delete means gone" rules out soft delete. Filesystem operations can't roll back, so they happen after commit, never before. Trade-off: the *text* of past assistant answers that cited the document is kept (only the snippets are removed and marked "source deleted"); see README risks.

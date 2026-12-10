@@ -8,6 +8,7 @@ import { HttpError } from '../lib/http-error.js';
 import { uuidParam } from '../lib/validate.js';
 import { uploadLimiter } from '../middleware/rate-limit.js';
 import { handleUpload, MAX_UPLOAD_BYTES } from '../services/ingest.js';
+import { deleteDocument } from '../services/deletion.js';
 import { loadFile } from '../storage/files.js';
 
 export const documentsRouter = Router();
@@ -59,4 +60,12 @@ documentsRouter.get('/documents/:id/versions/:versionId/file', async (req, res) 
   // Always a download (never rendered inline on our origin), with an RFC 5987-encoded filename.
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.originalFilename)}`);
   res.send(data);
+});
+
+/** Hard delete: all versions, files, chunks, embeddings and queued jobs. */
+documentsRouter.delete('/documents/:id', async (req, res) => {
+  const id = uuidParam.safeParse(req.params.id);
+  if (!id.success) throw new HttpError(404, 'not_found', 'Document not found');
+  await deleteDocument(userIdOf(req), id.data);
+  res.status(204).end();
 });
