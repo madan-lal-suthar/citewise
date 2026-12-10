@@ -61,3 +61,14 @@ describe('chunkBlocks', () => {
     expect(all.filter((r) => r.startsWith('Widget'))).toHaveLength(400);
   });
 });
+
+describe('small sections sharing a chunk', () => {
+  it('lists every section heading in the context prefix', () => {
+    const [c] = chunkBlocks(
+      [{ kind: 'heading', text: 'SLA', page: 1 }, para(0, 2), { kind: 'heading', text: 'Discounts', page: 2 }, para(10, 2, 2)],
+      'Report',
+    );
+    expect(c!.context.startsWith('Document: Report\nSection: SLA / Discounts\n\n')).toBe(true);
+    expect(c!.heading).toBe('SLA');
+  });
+});

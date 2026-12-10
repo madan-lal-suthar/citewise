@@ -92,6 +92,7 @@ export function chunkBlocks(blocks: Block[], title: string, opts: ChunkOptions =
   let tokens = 0;
   let heading: string | null = null; // latest heading seen
   let chunkHeading: string | null = null; // heading the current chunk belongs to
+  let extraHeadings: string[] = []; // further headings that start inside the current chunk
 
   const hasContent = () => parts.some((p) => !p.overlap);
 
@@ -99,7 +100,9 @@ export function chunkBlocks(blocks: Block[], title: string, opts: ChunkOptions =
     if (hasContent()) {
       const content = parts.map((p) => p.text).join('\n\n');
       const pages = parts.flatMap((p) => p.pages);
-      const prefix = `Document: ${title}${chunkHeading ? `\nSection: ${chunkHeading}` : ''}\n\n`;
+      // Small sections share a chunk, so name every section it covers (helps retrieval of the later ones).
+      const sections = [chunkHeading, ...extraHeadings].filter((h): h is string => !!h);
+      const prefix = `Document: ${title}${sections.length ? `\nSection: ${sections.join(' / ')}` : ''}\n\n`;
       chunks.push({
         content,
         context: prefix + content,
@@ -113,6 +116,7 @@ export function chunkBlocks(blocks: Block[], title: string, opts: ChunkOptions =
     parts = [];
     tokens = 0;
     chunkHeading = heading;
+    extraHeadings = [];
     if (withOverlap && last && !last.text.includes('\n')) {
       // Only carry prose over (not table rows), and only whole sentences.
       const tail = tailForOverlap(last.text, opts.overlap);
@@ -131,6 +135,7 @@ export function chunkBlocks(blocks: Block[], title: string, opts: ChunkOptions =
       if (tokens >= opts.minBeforeHeadingBreak) flush(false);
       heading = block.text;
       if (!hasContent()) chunkHeading = heading;
+      else extraHeadings.push(block.text);
       add({ text: block.text, pages: [block.page], tokens: countTokens(block.text) });
       continue;
     }
