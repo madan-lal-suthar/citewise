@@ -3,6 +3,7 @@ import { logger } from '../lib/logger.js';
 import { isRetryable, processVersion, recordProcessingFailure } from '../services/ingest.js';
 import { summarizeVersion } from '../services/summary.js';
 import { deleteFile } from '../storage/files.js';
+import { updateVersion } from '../dal/versions.js';
 import { claimNext, markDone, markFailed, pruneDoneJobs, requeueStale, type Job } from './queue.js';
 
 /**
@@ -37,6 +38,10 @@ async function handle(job: Job) {
     logger.warn({ jobId: job.id, type: job.type, attempt: job.attempts, willRetry, errName: (err as Error)?.name }, 'job failed');
     if (job.type === 'process_version') {
       await recordProcessingFailure(job.userId!, (job.payload as { versionId: string }).versionId, err, willRetry).catch(() => {});
+    }
+    if (job.type === 'summarize_version' && !willRetry) {
+      // Empty question list + no summary = "summary unavailable" (the document itself is fine to query).
+      await updateVersion(job.userId!, (job.payload as { versionId: string }).versionId, { suggestedQuestions: [] }).catch(() => {});
     }
   }
 }

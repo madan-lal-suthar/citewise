@@ -86,6 +86,7 @@ export async function getDocument(userId: string, documentId: string): Promise<D
     versions: versions.map(toVersionInfo).reverse(), // newest first for display
     summary: current?.summary ?? null,
     suggestedQuestions: current?.suggestedQuestions ?? [],
+    summaryStatus: current?.summary ? 'ready' : current?.suggestedQuestions ? 'unavailable' : 'pending',
   };
 }
 

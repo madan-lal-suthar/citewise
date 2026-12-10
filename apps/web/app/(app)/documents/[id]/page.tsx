@@ -33,7 +33,7 @@ export default function DocumentPage() {
   }, [load]);
 
   // Poll while processing, and briefly after, until the summary has been generated.
-  const waiting = doc && (['uploaded', 'processing'].includes(doc.latestVersion.status) || (doc.currentVersion && !doc.summary));
+  const waiting = doc && (['uploaded', 'processing'].includes(doc.latestVersion.status) || (doc.currentVersion && doc.summaryStatus === 'pending'));
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(() => void load(), 2500);
@@ -140,6 +140,8 @@ export default function DocumentPage() {
               <p className="mt-2 whitespace-pre-line text-slate-700">{doc.summary}</p>
               <p className="mt-1 text-xs text-slate-500">AI-generated overview — check the answers’ sources for anything important.</p>
             </>
+          ) : doc.summaryStatus === 'unavailable' ? (
+            <p className="mt-2 text-sm text-slate-500">A summary couldn’t be generated for this document. You can still ask questions about it.</p>
           ) : (
             <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
               <Spinner /> Generating summary…

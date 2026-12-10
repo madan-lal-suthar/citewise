@@ -208,3 +208,29 @@ export async function chunkCounts(userId: string, versionIds: string[]) {
     .groupBy(chunks.versionId);
   return new Map(rows.map((r) => [r.versionId, r.n]));
 }
+
+/**
+ * Chunks spread evenly across the version (not just the first pages), within a token budget —
+ * so a summary of a long report covers more than its introduction.
+ */
+export async function sampleChunks(userId: string, versionId: string, tokenBudget: number) {
+  const rows = await db
+    .select({ ord: chunks.ord, content: chunks.content, heading: chunks.heading, tokenCount: chunks.tokenCount })
+    .from(chunks)
+    .where(and(eq(chunks.userId, userId), eq(chunks.versionId, versionId)))
+    .orderBy(chunks.ord);
+  const total = rows.reduce((n, r) => n + r.tokenCount, 0);
+  if (total <= tokenBudget) return rows;
+  const take = Math.max(1, Math.floor((rows.length * tokenBudget) / total));
+  const step = rows.length / take;
+  return Array.from({ length: take }, (_, i) => rows[Math.floor(i * step)]!);
+}
+
+/** True if this version is still the one answers come from (summaries of superseded versions are skipped). */
+export async function isCurrentVersion(userId: string, versionId: string) {
+  const [row] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.userId, userId), eq(documents.currentVersionId, versionId)));
+  return row !== undefined;
+}

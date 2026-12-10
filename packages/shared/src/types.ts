@@ -47,6 +47,8 @@ export interface DocumentDetail extends DocumentSummary {
   versions: VersionInfo[];
   summary: string | null;
   suggestedQuestions: string[];
+  /** pending: still being generated · ready · unavailable: generation failed (the document still works). */
+  summaryStatus: 'pending' | 'ready' | 'unavailable';
 }
 
 export interface Citation {
