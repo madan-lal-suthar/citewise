@@ -24,11 +24,12 @@ Question pipeline: hybrid retrieval (pgvector cosine + Postgres FTS, fused with 
 ```bash
 docker compose up --build              # everything: postgres, api (:4000), web (:3000)
 pnpm install                           # local dev (pnpm via `corepack enable`)
-docker compose up -d db                # just the database, for local dev/tests
+docker compose up -d db                # just the database (localhost:55432), for local dev/tests
 pnpm dev                               # api + web in watch mode
 pnpm typecheck && pnpm lint && pnpm test
 pnpm --filter @citewise/api db:generate   # generate a migration after editing apps/api/src/db/schema.ts
-pnpm eval                              # retrieval/answer evaluation against samples/
+pnpm eval                              # end-to-end eval against the running app (needs a real LLM key)
+pnpm samples                           # regenerate samples/acme-pricing-report.pdf
 ```
 
 ## Non-negotiable rules
@@ -49,5 +50,7 @@ pnpm eval                              # retrieval/answer evaluation against sam
 - Keep functions small and pure where possible (parsing, chunking, RRF, citation validation are pure and unit-tested).
 - Comment the *why* of non-obvious code briefly. The author must be able to explain every line in an interview.
 - Errors: throw `HttpError(status, code, message)`; the error middleware maps them. Never leak stack traces or content to clients.
+- Retrieval threshold is per embedding model: tests use 0.15 with the fake embedder (see test/setup-env.ts).
+- Schedule jobs with the database clock only (`now()`), never `new Date()` — see DECISIONS.md D16.
 - Tests: Vitest + Supertest against a real Postgres (`docker compose up -d db`) with the fake LLM provider (`LLM_PROVIDER=fake`), so they're deterministic and free.
 - Commits: conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), one per meaningful step.
