@@ -27,3 +27,14 @@ export async function signUp(label = 'user') {
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   return { agent, email, userId: res.body.user.id as string };
 }
+
+export { drainJobs } from '../src/jobs/worker.js';
+
+type Agent = Awaited<ReturnType<typeof signUp>>['agent'];
+
+/** Uploads a file through the real HTTP endpoint. */
+export function upload(agent: Agent, name: string, data: Buffer | string, fields: Record<string, string> = {}) {
+  let req = agent.post('/api/documents');
+  for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
+  return req.attach('file', Buffer.isBuffer(data) ? data : Buffer.from(data), name);
+}

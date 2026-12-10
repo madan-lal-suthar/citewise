@@ -1,5 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
+import multer from 'multer';
+import { config } from '../config.js';
 import { HttpError } from '../lib/http-error.js';
 import { logger } from '../lib/logger.js';
 
@@ -14,6 +16,16 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
       error: {
         code: 'invalid_request',
         message: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '),
+      },
+    });
+    return;
+  }
+  if (err instanceof multer.MulterError) {
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooBig ? 413 : 400).json({
+      error: {
+        code: tooBig ? 'file_too_large' : 'bad_upload',
+        message: tooBig ? `Files can be at most ${config.MAX_UPLOAD_MB} MB.` : 'Upload one file in the "file" field.',
       },
     });
     return;

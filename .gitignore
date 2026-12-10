@@ -11,3 +11,4 @@ coverage/
 data/
 apps/api/uploads/
 next-env.d.ts
+.test-uploads/
