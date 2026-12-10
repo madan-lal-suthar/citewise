@@ -23,3 +23,13 @@ A short entry for every meaningful technical decision: what, alternatives consid
 - **What:** pnpm 10, TypeScript 5.9, Next 15, Vitest 3, Zod 3, Express 5.
 - **Alternatives:** newest majors (TS 7, Next 16, Zod 4, Vitest 5).
 - **Why:** Reliability over novelty: these are versions I can debug quickly under time pressure. pnpm 10 blocks dependency install scripts by default, so native-addon packages are chosen to need none (e.g. `@node-rs/argon2` ships prebuilt binaries).
+
+## D5 — Opaque DB sessions + argon2id, not JWT
+- **What:** 32-byte random token in an `httpOnly`, `SameSite=Lax` cookie; only its SHA-256 is stored in `sessions`. Passwords hashed with argon2id (`@node-rs/argon2`).
+- **Alternatives:** stateless JWT; bcrypt.
+- **Why:** "Delete means gone" and "log out" must take effect immediately, which a JWT can't do without a denylist. Storing only the token hash means a DB leak doesn't leak live sessions. argon2id is the current OWASP recommendation. Login does a dummy hash check for unknown emails so response time doesn't reveal which emails exist. CSRF: `SameSite=Lax` blocks cross-site POSTs carrying the cookie, and every state-changing route is POST/PUT/DELETE.
+
+## D6 — One data-access layer, enforced by lint
+- **What:** All user-data queries live in `apps/api/src/dal/*`, each taking `userId` first and filtering `user_id = userId` in SQL. `user_id` is denormalised onto versions, chunks and messages so no query depends on a join to find the owner. An ESLint `no-restricted-imports` rule stops `routes/` from importing the db client.
+- **Alternatives:** Postgres row-level security; ownership checks in each route.
+- **Why:** RLS is stronger but needs per-request `SET` of the user, which is easy to get wrong with a connection pool and harder to explain/test in 48h. Per-route checks get forgotten. One layer plus a lint rule plus isolation tests is the pragmatic middle. Foreign IDs return 404 (same as nonexistent) so IDs can't be probed.
