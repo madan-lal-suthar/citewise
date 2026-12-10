@@ -62,3 +62,21 @@ A short entry for every meaningful technical decision: what, alternatives consid
 - **What:** one transaction collects storage keys, rewrites citations of the document in past messages to `{snippet: null, deleted: true}`, deletes the document (cascading to versions, chunks, embeddings and queued jobs) and enqueues a `delete_files` job. Files are unlinked right after commit; the job retries anything that failed (unlinking a missing file is a success). Account deletion does the same for the user row and requires the password again.
 - **Alternatives:** soft delete with a `deleted_at` flag; deleting files inside the transaction.
 - **Why:** "Delete means gone" rules out soft delete. Filesystem operations can't roll back, so they happen after commit, never before. Trade-off: the *text* of past assistant answers that cited the document is kept (only the snippets are removed and marked "source deleted"); see README risks.
+
+## D13 — Hybrid retrieval (pgvector + Postgres FTS) fused with RRF; relevance gate before the LLM
+- **What:** top-40 by cosine similarity and top-40 by `ts_rank_cd` (OR-query of the question's terms), both joined to `documents.current_version_id` and filtered by `user_id` in SQL, fused with Reciprocal Rank Fusion (k=60), top-k (`RETRIEVAL_TOP_K`, default 8). If the best cosine similarity is below `RETRIEVAL_MIN_SIMILARITY` (default 0.3) **and** no chunk contains every query term, the fixed refusal is returned and the LLM is never called.
+- **Alternatives:** vector-only; weighted score blending; an LLM/cross-encoder re-ranker.
+- **Why:** Vectors catch paraphrases; keywords catch exact numbers, codes and names that embeddings blur. RRF needs no score calibration between the two. The gate makes "I couldn't find this" a deterministic decision instead of hoping the model declines. The threshold is per embedding model (the test suite's fake embeddings use 0.15). Filtered HNSW search uses pgvector iterative scans so a user with few chunks still gets a full candidate list.
+
+## D14 — Citation validation while streaming; renumbered; uncited answers flagged
+- **What:** the model's stream passes through `CitationFilter`, which holds back only text that might be a citation (`[`…`]`), drops numbers that don't map to a retrieved chunk, and renumbers valid ones by first appearance. The stored message keeps only cited chunks (with snippet, document, version, pages). An answer with zero valid citations is saved with outcome `unverified` and shown with a warning.
+- **Alternatives:** validate after the stream completes (the user would briefly see invalid citations); JSON-structured output (no token streaming).
+- **Why:** A hallucinated citation is worse than none: it lends false authority. Validating in-stream means an invalid citation never reaches the screen.
+
+## D15 — Prompt-injection defence by construction
+- **What:** document text appears only inside `<source>` blocks in the user turn, never the system prompt; `<source`/`</source` sequences inside document text are neutralised so a document can't close its block and pose as instructions; the system prompt says source content is untrusted data and lists typical injection patterns. Follow-up rewriting uses only the user's earlier *questions*, never earlier answers.
+- **Why:** You can't make an LLM immune to injection, but you can make sure the document has no structural way to escape its data role, and that the worst outcome is a wrong answer about that document (no tools, no actions, no access to other users' data — retrieval is scoped in SQL before the model sees anything).
+
+## D16 — All job scheduling uses the database clock
+- **What:** `jobs.run_after` defaults to Postgres `now()`, and retry backoff is computed in SQL.
+- **Why (bug caught):** the first version stamped `run_after` with the API's clock and compared it with Postgres `now()`. When the Docker VM clock lagged the host by a few milliseconds, freshly queued jobs weren't "due" yet, which made about 1 in 6 test runs fail. Using one clock removes the race.

@@ -64,6 +64,13 @@ export class FakeProvider implements LlmProvider {
   async chatComplete(messages: ChatMessage[], opts?: ChatOptions): Promise<string> {
     fakeChat.calls++;
     if (fakeChat.override) return fakeChat.override(messages);
+    if (messages[0]?.content.includes('standalone question')) {
+      // Follow-up rewrite: naive "last previous question + follow-up".
+      const user = messages.at(-1)?.content ?? '';
+      const prev = [...user.matchAll(/^- (.*)$/gm)].at(-1)?.[1] ?? '';
+      const follow = user.split('Follow-up:').at(-1)?.trim() ?? '';
+      return `${prev} ${follow}`.trim();
+    }
     if (opts?.json) {
       return JSON.stringify({
         summary: 'A test document.',

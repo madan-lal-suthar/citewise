@@ -38,3 +38,30 @@ export function upload(agent: Agent, name: string, data: Buffer | string, fields
   for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
   return req.attach('file', Buffer.isBuffer(data) ? data : Buffer.from(data), name);
 }
+
+/** Asks a question over the SSE endpoint and parses the event stream. */
+export async function ask(agent: Agent, chatId: string, question: string) {
+  const res = await agent
+    .post(`/api/chats/${chatId}/messages`)
+    .send({ question })
+    .buffer(true)
+    .parse((r, cb) => {
+      let data = '';
+      r.on('data', (c: Buffer) => (data += c.toString()));
+      r.on('end', () => cb(null, data));
+    });
+  if (res.status !== 200) return { status: res.status, events: [], text: '', done: undefined, body: res.body };
+  const events = String(res.body)
+    .split('\n\n')
+    .filter((e) => e.startsWith('data: '))
+    .map((e) => JSON.parse(e.slice(6)));
+  const text = events.filter((e) => e.type === 'token').map((e) => e.text).join('');
+  const done = events.find((e) => e.type === 'done')?.message;
+  return { status: res.status, events, text, done, body: undefined };
+}
+
+export async function newChat(agent: Agent, documentIds?: string[]) {
+  const res = await agent.post('/api/chats').send(documentIds ? { documentIds } : {});
+  if (res.status !== 201) throw new Error(`create chat failed: ${res.status}`);
+  return res.body.chat.id as string;
+}

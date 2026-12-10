@@ -8,3 +8,12 @@ export const credentialsSchema = z.object({
   password: z.string().min(10, 'Password must be at least 10 characters').max(200),
 });
 export type Credentials = z.infer<typeof credentialsSchema>;
+
+export const createChatSchema = z.object({
+  /** Omit or null = all of the user's documents. */
+  documentIds: z.array(z.string().uuid()).min(1).max(100).nullish(),
+});
+
+export const askSchema = z.object({
+  question: z.string().trim().min(1, 'Ask a question').max(2000, 'Questions can be at most 2000 characters'),
+});

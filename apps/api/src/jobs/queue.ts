@@ -13,14 +13,15 @@ export type Job = typeof jobs.$inferSelect;
 
 export async function enqueue(
   tx: DbOrTx,
-  job: { type: JobType; userId: string | null; documentId?: string | null; payload: Record<string, unknown>; runAfter?: Date; maxAttempts?: number },
+  job: { type: JobType; userId: string | null; documentId?: string | null; payload: Record<string, unknown>; maxAttempts?: number },
 ) {
+  // run_after defaults to the database's now(). All scheduling uses the DB clock only: mixing in the app
+  // server's clock (new Date()) made fresh jobs look "not due yet" whenever the two clocks drifted apart.
   await tx.insert(jobs).values({
     type: job.type,
     userId: job.userId,
     documentId: job.documentId ?? null,
     payload: job.payload,
-    runAfter: job.runAfter ?? new Date(),
     maxAttempts: job.maxAttempts ?? 3,
   });
 }
@@ -56,7 +57,7 @@ export async function markFailed(job: Job, error: string, retryable: boolean): P
       status: retry ? 'queued' : 'failed',
       lockedAt: null,
       lastError: error.slice(0, 500),
-      runAfter: retry ? new Date(Date.now() + backoffMs) : undefined,
+      runAfter: retry ? sql`now() + make_interval(secs => ${backoffMs / 1000})` : undefined,
     })
     .where(sql`id = ${job.id}`);
   return retry;

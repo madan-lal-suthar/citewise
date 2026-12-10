@@ -48,3 +48,50 @@ export interface DocumentDetail extends DocumentSummary {
   summary: string | null;
   suggestedQuestions: string[];
 }
+
+export interface Citation {
+  /** Number shown in the answer text, e.g. 1 for "[1]". */
+  n: number;
+  chunkId: string;
+  documentId: string;
+  versionId: string;
+  documentTitle: string;
+  versionNo: number;
+  filename: string;
+  pageStart: number;
+  pageEnd: number;
+  /** The exact chunk text the answer was grounded in; null once the source document was deleted. */
+  snippet: string | null;
+  deleted: boolean;
+}
+
+/** answered: cited answer · refused: nothing relevant found · unverified: model answered without citations · stopped/error */
+export type AnswerOutcome = 'answered' | 'refused' | 'unverified' | 'stopped' | 'error';
+
+export interface ChatMessageDto {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  citations: Citation[];
+  outcome: AnswerOutcome | null;
+  createdAt: string;
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  documentIds: string[] | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatDetail extends ChatSummary {
+  messages: ChatMessageDto[];
+}
+
+/** Server-Sent Events emitted by POST /api/chats/:id/messages */
+export type ChatStreamEvent =
+  | { type: 'start'; userMessageId: string; standaloneQuestion?: string }
+  | { type: 'token'; text: string }
+  | { type: 'done'; message: ChatMessageDto }
+  | { type: 'error'; message: string };
