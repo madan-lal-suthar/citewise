@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   // Compression would buffer Server-Sent Events from the proxied chat endpoint.
   compress: false,
   transpilePackages: ['@citewise/shared'],
+  // Lint runs from the repo root (pnpm lint), not during next build.
+  eslint: { ignoreDuringBuilds: true },
   experimental: {
     // Long answers stream for a while; don't let the proxy cut them off.
     proxyTimeout: 180_000,
@@ -19,6 +21,8 @@ const nextConfig: NextConfig = {
   webpack: (cfg) => {
     // Use @citewise/shared's TypeScript source directly (see its package.json "exports").
     cfg.resolve.conditionNames = ['source', ...(cfg.resolve.conditionNames ?? ['import', 'require', 'default'])];
+    // That source uses NodeNext-style "./x.js" specifiers for .ts files.
+    cfg.resolve.extensionAlias = { ...cfg.resolve.extensionAlias, '.js': ['.ts', '.tsx', '.js'] };
     return cfg;
   },
   async rewrites() {

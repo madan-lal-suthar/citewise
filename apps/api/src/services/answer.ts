@@ -62,6 +62,8 @@ export async function answerQuestion(userId: string, chatId: string, question: s
   let outcome: AnswerOutcome = 'answered';
   try {
     for await (const piece of llm().chatStream(buildAnswerPrompt(query, retrieval.chunks), { signal, temperature: 0, maxTokens: 1200 })) {
+      // Don't rely on every provider honouring the signal: stop consuming (and paying for) tokens ourselves.
+      if (signal.aborted) throw new Error('aborted');
       const safe = filter.push(piece);
       if (safe) emit({ type: 'token', text: safe });
     }

@@ -58,7 +58,12 @@ export class FakeProvider implements LlmProvider {
   async *chatStream(messages: ChatMessage[], _opts?: ChatOptions): AsyncIterable<string> {
     fakeChat.calls++;
     const out = fakeChat.override ? fakeChat.override(messages) : defaultAnswer(messages);
-    for (const piece of out.match(/\S+\s*/g) ?? []) yield piece;
+    // FAKE_STREAM_DELAY_MS slows the stream down, to check SSE isn't buffered by a proxy and to try "Stop".
+    const delay = Number(process.env.FAKE_STREAM_DELAY_MS ?? 0);
+    for (const piece of out.match(/\S+\s*/g) ?? []) {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      yield piece;
+    }
   }
 
   async chatComplete(messages: ChatMessage[], opts?: ChatOptions): Promise<string> {
